@@ -1,0 +1,24 @@
+name: First interaction
+
+on:
+  workflow_call:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/first-interaction@v3.1.0
+        with:
+          repo_token: ${{ github.token }}
+          issue_message: |
+            Welcome to AboutCode! Thanks for opening your first issue.
+            Please review our contributing guidelines and code of conduct before getting started:
+            ${{ github.server_url }}/${{ github.repository }}/contribute
+          pr_message: |
+            Welcome to AboutCode! Thanks for your first pull request.
+            Please make sure your PR follows our contributing guidelines and code of conduct:
+            ${{ github.server_url }}/${{ github.repository }}/contribute
