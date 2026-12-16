@@ -1,0 +1,15 @@
+name: Close stale PRs
+
+on:
+  schedule:
+    - cron: '0 1 * * *' # Run daily 
+  workflow_dispatch:
+
+jobs:
+  close-stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q -r .github/scripts/requirements.txt && python3 .github/scripts/close_stale_prs.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.ORG_AUTOMATION_TOKEN }}

@@ -11,14 +11,11 @@ jobs:
   greet:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/first-interaction@v3.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repo_token: ${{ github.token }}
-          issue_message: |
-            Welcome to AboutCode! Thanks for opening your first issue.
-            Please review our contributing guidelines and code of conduct before getting started:
-            ${{ github.server_url }}/${{ github.repository }}/contribute
-          pr_message: |
-            Welcome to AboutCode! Thanks for your first pull request.
-            Please make sure your PR follows our contributing guidelines and code of conduct:
-            ${{ github.server_url }}/${{ github.repository }}/contribute
+          repository: aboutcode-test/.github
+          path: .org-github
+          persist-credentials: false
+      - run: pip install -q -r .org-github/.github/scripts/requirements.txt && python3 .org-github/.github/scripts/first_interaction.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
