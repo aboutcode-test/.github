@@ -11,24 +11,24 @@ A PR is warned (14 days before closure) and then closed only when:
 - Open PR in a non-archived aboutcode-org repository
 - Does not have the `keep-open` label
 - Has a CHANGES_REQUESTED review past the warning/closure cutoff
-- Has no commits pushed after that review (last_commit_date <= last_review_date)
+- Has no commits pushed after that review (last_commit_at <= last_review_at)
 """
 
 import os
 from datetime import date, datetime, timedelta, timezone
-from github import Auth, Github
+from github import Auth, Github, GithubException
 from github.Issue import Issue
 from github.PullRequest import PullRequest
 
 ORG = "aboutcode-test"
-CUTOFF_DAYS = -1
-WARN_BEFORE_DAYS = 0
+CUTOFF_DAYS = 6
+WARN_BEFORE_DAYS = 3
 EXEMPT_LABEL = "keep-open"
 WARNING_MARKER = "<!-- stale-pr-warning -->"
 WARNING_MESSAGE = (
     f"{WARNING_MARKER}\n"
     f"This PR has had no new commits for {CUTOFF_DAYS - WARN_BEFORE_DAYS} days following requested changes. "
-    f"It will be auto-closed in {WARN_BEFORE_DAYS} days unless updates are pushed. "
+    f"It will be auto-closed in {WARN_BEFORE_DAYS} days unless updates are pushed."
 )
 CLOSE_MESSAGE = (
     f"Auto-closing this PR after {CUTOFF_DAYS} days of inactivity following requested changes. "
@@ -36,9 +36,9 @@ CLOSE_MESSAGE = (
 )
 
 
-def get_latest_review_date(pull_request: PullRequest) -> date | None:
-    """Return the latest CHANGES_REQUESTED date if no commits were pushed after it."""
-    last_commit = list(pull_request.get_commits())[-1]
+def get_latest_review_at(pull_request: PullRequest) -> datetime | None:
+    """Return the latest CHANGES_REQUESTED timestamp if no commits were pushed after it."""
+    last_commit = pull_request.base.repo.get_commit(pull_request.head.sha)
     last_commit_at = last_commit.commit.committer.date
 
     last_review_at = max(
@@ -50,17 +50,17 @@ def get_latest_review_date(pull_request: PullRequest) -> date | None:
         default=None,
     )
     if last_review_at and last_commit_at <= last_review_at:
-        return last_review_at.date()
+        return last_review_at
 
 
-def get_warning_date(issue: Issue, last_review_date: date) -> date | None:
-    """Return the date the warning comment was posted on or after last_review_date."""
+def get_warning_date(issue: Issue, last_review_at: datetime) -> date | None:
+    """Return the date the warning comment was posted on or after last_review_at."""
     for comment in issue.get_comments():
-        if WARNING_MARKER in comment.body and comment.created_at.date() >= last_review_date:
+        if WARNING_MARKER in comment.body and comment.created_at >= last_review_at:
             return comment.created_at.date()
 
 
-def main():
+def main() -> None:
     today: date = datetime.now(timezone.utc).date()
     warning_cutoff: date = today - timedelta(days=CUTOFF_DAYS - WARN_BEFORE_DAYS)
     close_cutoff: date = today - timedelta(days=CUTOFF_DAYS)
@@ -68,23 +68,26 @@ def main():
         f"org:{ORG} archived:false is:pr is:open "
         f"review:changes-requested -label:{EXEMPT_LABEL} created:<{warning_cutoff}"
     )
-    
+
     github_client = Github(auth=Auth.Token(os.environ["GITHUB_TOKEN"]))
 
     for issue in github_client.search_issues(query):
-        pull_request = issue.as_pull_request() # Issue -> PullRequest
-        review_date = get_latest_review_date(pull_request)
-        if review_date is None or review_date >= warning_cutoff:
-            continue
+        try:
+            pull_request = issue.as_pull_request()  # Issue -> PullRequest
+            last_review_at = get_latest_review_at(pull_request)
+            if last_review_at is None or last_review_at.date() >= warning_cutoff:
+                continue
 
-        warned_on = get_warning_date(issue, review_date)
-        if warned_on is None:
-            issue.create_comment(WARNING_MESSAGE)
-            print(f"Warned: {issue.html_url}")
-        elif review_date < close_cutoff and warned_on <= today - timedelta(days=WARN_BEFORE_DAYS):
-            issue.create_comment(CLOSE_MESSAGE)
-            issue.edit(state="closed")
-            print(f"Closed: {issue.html_url}")
+            warned_on = get_warning_date(issue, last_review_at)
+            if warned_on is None:
+                issue.create_comment(WARNING_MESSAGE)
+                print(f"Warned: {issue.html_url}")
+            elif last_review_at.date() < close_cutoff and warned_on <= today - timedelta(days=WARN_BEFORE_DAYS):
+                issue.create_comment(CLOSE_MESSAGE)
+                issue.edit(state="closed")
+                print(f"Closed: {issue.html_url}")
+        except GithubException as error:
+            print(f"Skipping {issue.html_url}: {error.status} {error.data}")
 
 
 if __name__ == "__main__":
