@@ -21,8 +21,8 @@ from github.Issue import Issue
 from github.PullRequest import PullRequest
 
 ORG = "aboutcode-test"
-CUTOFF_DAYS = 6
-WARN_BEFORE_DAYS = 5
+CUTOFF_DAYS = -1
+WARN_BEFORE_DAYS = 0
 EXEMPT_LABEL = "keep-open"
 WARNING_MARKER = "<!-- stale-pr-warning -->"
 WARNING_MESSAGE = (
