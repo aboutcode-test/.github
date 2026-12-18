@@ -39,6 +39,7 @@ CLOSE_MESSAGE = (
 def get_latest_review_at(pull_request: PullRequest) -> datetime | None:
     """Return the latest CHANGES_REQUESTED timestamp if no commits were pushed after it."""
     last_commit = pull_request.base.repo.get_commit(pull_request.head.sha)
+    # Clamp to updated_at to ignore forged future git committer dates
     last_commit_at = min(last_commit.commit.committer.date, pull_request.updated_at)
 
     last_review_at = max(
