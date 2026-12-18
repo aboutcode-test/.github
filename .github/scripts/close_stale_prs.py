@@ -39,18 +39,18 @@ CLOSE_MESSAGE = (
 def get_latest_review_date(pull_request: PullRequest) -> date | None:
     """Return the latest CHANGES_REQUESTED date if no commits were pushed after it."""
     last_commit = list(pull_request.get_commits())[-1]
-    last_commit_date = last_commit.commit.committer.date.date()
+    last_commit_at = last_commit.commit.committer.date
 
-    last_review_date = max(
+    last_review_at = max(
         (
-            review.submitted_at.date()
+            review.submitted_at
             for review in pull_request.get_reviews()
             if review.state == "CHANGES_REQUESTED"
         ),
         default=None,
     )
-    if last_review_date and last_commit_date <= last_review_date:
-        return last_review_date
+    if last_review_at and last_commit_at <= last_review_at:
+        return last_review_at.date()
 
 
 def get_warning_date(issue: Issue, last_review_date: date) -> date | None:
