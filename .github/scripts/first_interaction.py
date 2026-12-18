@@ -40,8 +40,11 @@ def build_message(repo_url: str, is_pr: bool) -> str:
 
 
 def is_first_contribution(issue: Issue, creator: str) -> bool:
-    """Return True if the creator has no prior issues or PRs in the repository."""
-    return len(list(issue.repository.get_issues(creator=creator, state="all")[:2])) <= 1
+    """Return True if this issue or PR is the creator's first in the repository."""
+    first_items = list(
+        issue.repository.get_issues(creator=creator, state="all", sort="created", direction="asc")[:1]
+    )
+    return bool(first_items) and first_items[0].number == issue.number
 
 
 def already_greeted(issue: Issue) -> bool:
