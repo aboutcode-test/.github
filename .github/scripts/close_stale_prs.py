@@ -71,6 +71,8 @@ def main() -> None:
     )
 
     github_client = Github(auth=Auth.Token(os.environ["GITHUB_TOKEN"]))
+    warned_urls: list[str] = []
+    closed_urls: list[str] = []
 
     for issue in github_client.search_issues(query):
         try:
@@ -82,13 +84,20 @@ def main() -> None:
             warned_on = get_warning_date(issue, last_review_at)
             if warned_on is None:
                 issue.create_comment(WARNING_MESSAGE)
-                print(f"Warned: {issue.html_url}")
+                warned_urls.append(issue.html_url)
             elif last_review_at.date() < close_cutoff and warned_on <= today - timedelta(days=WARN_BEFORE_DAYS):
                 issue.create_comment(CLOSE_MESSAGE)
                 issue.edit(state="closed")
-                print(f"Closed: {issue.html_url}")
+                closed_urls.append(issue.html_url)
         except GithubException as error:
             print(f"Skipping {issue.html_url}: {error.status} {error.data}")
+
+    if warned_urls:
+        print("Warned PRs:")
+        print("\n".join(f"  {url}" for url in warned_urls))
+    if closed_urls:
+        print("Closed PRs:")
+        print("\n".join(f"  {url}" for url in closed_urls))
 
 
 if __name__ == "__main__":
