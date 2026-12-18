@@ -5,51 +5,70 @@
 # See https://aboutcode.org for more information about nexB OSS projects.
 #
 
-"""Greet first-time contributors on their first issue or pull request in a repository."""
+"""Greet first-time contributors across aboutcode-org on their first issue or pull request.
+"""
 
-import json
 import os
-from github import Auth, Github
+from datetime import datetime, timedelta, timezone
+from github import Auth, Github, GithubException
+from github.Issue import Issue
+
+ORG = "aboutcode-test"
+LOOKBACK_HOURS = 12
+GREETING_MARKER = "<!-- first-interaction-greeting -->"
+ISSUE_GREETING = (
+    f"{GREETING_MARKER}\n"
+    "Welcome to AboutCode! Thanks for opening your first issue.\n"
+    "Please review our guidelines before getting started:\n"
+)
+PR_GREETING = (
+    f"{GREETING_MARKER}\n"
+    "Welcome to AboutCode! Thanks for your first pull request.\n"
+    "Please make sure your PR follows our guidelines:\n"
+)
 
 
-def build_message(server_url: str, repo_name: str, is_issue: bool) -> str:
-    """Build the welcome comment linking to contributing, community, and security pages."""
+def build_message(repo_url: str, is_pr: bool) -> str:
+    """Return the welcome comment with links to contributing, community, and security pages."""
     links = (
-        f"- Contributing: {server_url}/{repo_name}/contribute\n"
-        f"- Community & Code of Conduct: {server_url}/{repo_name}/community\n"
-        f"- Security Policy: {server_url}/{repo_name}/security/policy"
+        f"- Contributing: {repo_url}/contribute\n"
+        f"- Community & Code of Conduct: {repo_url}/community\n"
+        f"- Security Policy: {repo_url}/security/policy"
     )
-    if is_issue:
-        return (
-            "Welcome to AboutCode! Thanks for opening your first issue.\n"
-            f"Please review our guidelines before getting started:\n{links}"
-        )
-    return (
-        "Welcome to AboutCode! Thanks for your first pull request.\n"
-        f"Please make sure your PR follows our guidelines:\n{links}"
-    )
+    greeting = PR_GREETING if is_pr else ISSUE_GREETING
+    return f"{greeting}{links}"
+
+
+def is_first_contribution(issue: Issue, creator: str) -> bool:
+    """Return True if the creator has no prior issues or PRs in the repository."""
+    return len(list(issue.repository.get_issues(creator=creator, state="all")[:2])) <= 1
+
+
+def already_greeted(issue: Issue) -> bool:
+    """Return True if this issue or pull request already has a greeting comment"""
+    return any(GREETING_MARKER in comment.body for comment in issue.get_comments())
 
 
 def main() -> None:
-    """Post a welcome comment if the sender has no prior issues or PRs in the repository."""
-    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as file:
-        event = json.load(file)
-
-    sender = event["sender"]["login"]
-    item = event.get("issue") or event["pull_request"]
-    repo_name = os.environ["GITHUB_REPOSITORY"]
+    # Search open issues and PRs created within the lookback window
+    created_after = datetime.now(timezone.utc) - timedelta(hours=LOOKBACK_HOURS)
+    query = f"org:{ORG} archived:false is:open created:>={created_after:%Y-%m-%dT%H:%M:%SZ}"
 
     github_client = Github(auth=Auth.Token(os.environ["GITHUB_TOKEN"]))
-    repo = github_client.get_repo(repo_name)
+    
+    for issue in github_client.search_issues(query):
+        try:
+            creator = issue.user.login 
+            if creator.endswith("[bot]"): # Skip bots
+                continue
+            if not is_first_contribution(issue, creator) or already_greeted(issue):
+                continue
 
-    # get_issues returns both issues and PRs; >1 means the user already contributed here before
-    prior_items = list(repo.get_issues(creator=sender, state="all")[:2])
-    if len(prior_items) > 1:
-        return
-
-    is_issue = os.environ["GITHUB_EVENT_NAME"] == "issues"
-    message = build_message(os.environ["GITHUB_SERVER_URL"], repo_name, is_issue)
-    repo.get_issue(item["number"]).create_comment(message)
+            repo_url = issue.repository.html_url
+            issue.create_comment(build_message(repo_url, is_pr=issue.pull_request is not None))
+            print(f"Greeted: {issue.html_url}")
+        except GithubException as error:
+            print(f"Skipping {issue.html_url}: {error.status} {error.data}")
 
 
 if __name__ == "__main__":
