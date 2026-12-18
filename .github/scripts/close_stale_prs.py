@@ -80,9 +80,11 @@ def main():
         warned_on = get_warning_date(issue, review_date)
         if warned_on is None:
             issue.create_comment(WARNING_MESSAGE)
+            print(f"Warned: {issue.html_url}")
         elif review_date < close_cutoff and warned_on <= today - timedelta(days=WARN_BEFORE_DAYS):
             issue.create_comment(CLOSE_MESSAGE)
             issue.edit(state="closed")
+            print(f"Closed: {issue.html_url}")
 
 
 if __name__ == "__main__":
